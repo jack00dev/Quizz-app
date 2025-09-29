@@ -5,11 +5,11 @@ import 'package:quizz_app/models/option.dart';
 import 'package:quizz_app/models/question.dart';
 import 'package:quizz_app/models/phase.dart';
 import 'package:quizz_app/models/theme.dart';
-import 'package:quizz_app/pages/quizz/theme.dart';
+import 'package:quizz_app/pages/quizz/answer.history.dart';
 import 'package:quizz_app/providers/answer.provider.dart';
 import 'package:quizz_app/providers/option.provider.dart';
 import 'package:quizz_app/providers/question.provider.dart';
-import 'package:quizz_app/providers/theme.provider.dart';
+import 'package:quizz_app/providers/user.provider.dart';
 
 class UserQuestionPage extends StatefulWidget {
   final String? themeId;
@@ -36,25 +36,23 @@ class _UserQuestionPageState extends State<UserQuestionPage> {
   Future<void> _initializeData() async {
     final questionProvider = Provider.of<QuestionProvider>(context, listen: false);
     final optionProvider = Provider.of<OptionProvider>(context, listen: false);
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
+    final userProvider = Provider.of<UserProvider>(context, listen: false);
 
-    userId = "user_id_example"; // 👉 Remplace par ton vrai userId
+    userId = userProvider.user?.id;
 
     await Future.wait([
       questionProvider.fetchQuestions(),
+      questionProvider.fetchThemes(),
       questionProvider.fetchPhases(),
       optionProvider.fetchOptions(),
-      themeProvider.fetchAll(userId!),
     ]);
 
     setState(() => isLoading = false);
   }
 
-  Future<void> _validateAnswer(QuestionModel question, PhaseModel phase, ThemeModel theme) async {
+  Future<void> _validateAnswer(QuestionModel question, PhaseModel phase) async {
     if (selectedOptionIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Veuillez sélectionner au moins une réponse.")),
-      );
+      _showSnackBar("Veuillez sélectionner au moins une réponse.");
       return;
     }
 
@@ -63,9 +61,11 @@ class _UserQuestionPageState extends State<UserQuestionPage> {
         .where((o) => o.questionId == question.id)
         .toList();
 
-    final correctOptionIds = options.where((o) => o.isCorrect && o.id != null).map((o) => o.id!).toSet();
+    final correctOptionIds =
+        options.where((o) => o.isCorrect && o.id != null).map((o) => o.id!).toSet();
 
-    final selectedCorrect = selectedOptionIds.where((id) => correctOptionIds.contains(id)).length;
+    final selectedCorrect =
+        selectedOptionIds.where((id) => correctOptionIds.contains(id)).length;
     final selectedIncorrect = selectedOptionIds.length - selectedCorrect;
     final totalCorrect = correctOptionIds.length;
 
@@ -79,42 +79,49 @@ class _UserQuestionPageState extends State<UserQuestionPage> {
     score += earnedPoints.round();
 
     final answerProvider = Provider.of<AnswerProvider>(context, listen: false);
-    for (final optionId in selectedOptionIds) {
-      final answer = AnswerModel(
-        id: '',
-        userId: userId!,
-        questionId: question.id!,
-        optionId: optionId,
-        themeId: question.themeId,
-        phaseId: phase.id!,
-        score: earnedPoints.round(),
-        total: phase.pointsPerQuestion,
-      );
-      userAnswers.add(answer);
-      await answerProvider.submitAnswer(answer);
+    try {
+      for (final optionId in selectedOptionIds) {
+        final answer = AnswerModel(
+          userId: userId!,
+          questionId: question.id!,
+          optionId: optionId,
+          themeId: question.themeId,
+          phaseId: phase.id!,
+          score: earnedPoints.round(),
+          total: phase.pointsPerQuestion,
+          id: '',
+        );
+        userAnswers.add(answer);
+        await answerProvider.submitAnswer(answer);
+      }
+    } catch (e) {
+      _showSnackBar("Erreur lors de l'envoi des réponses : $e");
     }
 
-    setState(() => selectedOptionIds.clear());
-    currentIndex++;
+    setState(() {
+      selectedOptionIds.clear();
+      currentIndex++;
+    });
 
+    // Verrouillage automatique du thème à la fin
     final questionProvider = Provider.of<QuestionProvider>(context, listen: false);
-    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
+    final theme = questionProvider.themes.firstWhere((t) => t.id == question.themeId);
     final filteredQuestions = questionProvider.questions.where((q) => q.themeId == theme.id).toList();
 
     if (currentIndex >= filteredQuestions.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await themeProvider.lockTheme(theme.id!, score);
-
-        if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ScorePage(score: score, total: filteredQuestions.length * phase.pointsPerQuestion, userId: userId!),
-            ),
-          );
-        }
+      setState(() {
+        theme.isLocked = true;
+        theme.userScore = score;
       });
+      // Optionnel: mise à jour backend
+      // await questionProvider.updateTheme(theme);
     }
+  }
+
+  void _showSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
   }
 
   Widget buildOptionTile(OptionModel option, bool isSingleAnswer) {
@@ -148,8 +155,8 @@ class _UserQuestionPageState extends State<UserQuestionPage> {
       ),
       body: isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Consumer3<QuestionProvider, OptionProvider, ThemeProvider>(
-              builder: (context, questionProvider, optionProvider, themeProvider, child) {
+          : Consumer2<QuestionProvider, OptionProvider>(
+              builder: (context, questionProvider, optionProvider, child) {
                 if (userId == null) return const Center(child: Text("Utilisateur non connecté."));
 
                 final themeId = widget.themeId;
@@ -163,113 +170,137 @@ class _UserQuestionPageState extends State<UserQuestionPage> {
                   orElse: () => PhaseModel(title: 'Phase inconnue', pointsPerQuestion: 1, niveau: 'débutant'),
                 );
 
-                final filteredQuestions = questionProvider.questions.where((q) => q.themeId == selectedTheme.id).toList();
+                final filteredQuestions = questionProvider.questions
+                    .where((q) => q.themeId == selectedTheme.id)
+                    .toList();
+
                 final options = optionProvider.options;
 
-                if (filteredQuestions.isEmpty || options.isEmpty) {
-                  return const Center(child: Text("Données indisponibles."));
-                }
+                if (filteredQuestions.isEmpty || options.isEmpty) return const Center(child: Text("Données indisponibles."));
 
                 if (currentIndex >= filteredQuestions.length) {
-                  return const Center(child: Text("Fin du quiz..."));
+                  final totalPoints = filteredQuestions.length * phase.pointsPerQuestion;
+                  return _buildResultView(filteredQuestions, options, totalPoints);
                 }
 
                 final question = filteredQuestions[currentIndex];
                 final questionOptions = options.where((o) => o.questionId == question.id).toList();
-                final isSingleAnswer = questionOptions.where((o) => o.isCorrect).length == 1;
 
-                return Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text("Thème : ${selectedTheme.title}", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 12),
-                      Text("Question ${currentIndex + 1}/${filteredQuestions.length}", style: const TextStyle(fontSize: 16)),
-                      const SizedBox(height: 16),
-                      Card(
-                        elevation: 3,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(question.content, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 12),
-                              Text("Points : ${phase.pointsPerQuestion}", style: const TextStyle(color: Colors.grey)),
-                              const SizedBox(height: 16),
-                              ...questionOptions.map((option) => buildOptionTile(option, isSingleAnswer)),
-                              const SizedBox(height: 16),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: ElevatedButton.icon(
-                                  icon: const Icon(Icons.check),
-                                  label: const Text("Valider"),
-                                  style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white),
-                                  onPressed: selectedOptionIds.isEmpty ? null : () => _validateAnswer(question, phase, selectedTheme),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
+                return _buildQuestionView(selectedTheme, question, questionOptions, phase, accentColor, filteredQuestions.length);
               },
             ),
     );
   }
-}
 
-/// Nouvelle page pour afficher le score
-class ScorePage extends StatelessWidget {
-  final int score;
-  final int total;
-  final String userId;
+  Widget _buildResultView(List<QuestionModel> questions, List<OptionModel> options, int totalPoints) {
+    final groupedAnswers = <String, List<AnswerModel>>{};
+    for (var answer in userAnswers) {
+      groupedAnswers.putIfAbsent(answer.questionId, () => []).add(answer);
+    }
 
-  const ScorePage({super.key, required this.score, required this.total, required this.userId});
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Icon(Icons.check_circle_outline, size: 64, color: Colors.green),
+        const SizedBox(height: 16),
+        Text("🎉 Quiz terminé !", style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text("Score obtenu : $score / $totalPoints"),
+        const SizedBox(height: 16),
+        const Text("📋 Vos réponses :", style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        ...groupedAnswers.entries.map((entry) {
+          final question = questions.firstWhere((q) => q.id == entry.key);
+          final selectedOptions = entry.value.map((a) {
+            return options.firstWhere(
+              (o) => o.id == a.optionId,
+              orElse: () => OptionModel(text: 'Réponse inconnue', isCorrect: false, questionId: a.questionId),
+            );
+          }).toList();
 
-  @override
-  Widget build(BuildContext context) {
-    const accentColor = Color(0xFF0215ED);
+          return Card(
+            margin: const EdgeInsets.symmetric(vertical: 8),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(question.content, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  ...selectedOptions.map(
+                    (option) => Row(
+                      children: [
+                        Icon(option.isCorrect ? Icons.check : Icons.close,
+                            color: option.isCorrect ? Colors.green : Colors.red, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(option.text)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        ElevatedButton(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => UserAnswerHistoryPage(userId: userId!)),
+            );
+          },
+          child: const Text("Voir mes réponses"),
+        ),
+      ],
+    );
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("🎯 Résultat"),
-        backgroundColor: accentColor,
-        foregroundColor: Colors.white,
-      ),
-      body: Center(
-        child: Card(
-          elevation: 4,
-          margin: const EdgeInsets.all(24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text("Votre Score", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 16),
-                Text("$score / $total", style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: accentColor)),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.home),
-                  label: const Text("Retour aux thèmes"),
-                  style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white),
-                  onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => UserThemePage(userId: userId)),
-                    );
-                  },
-                )
-              ],
+  Widget _buildQuestionView(
+      ThemeModel selectedTheme,
+      QuestionModel question,
+      List<OptionModel> questionOptions,
+      PhaseModel phase,
+      Color accentColor,
+      int totalQuestions) {
+    final isSingleAnswer = questionOptions.where((o) => o.isCorrect).length == 1;
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Thème : ${selectedTheme.title}", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          Text("Question ${currentIndex + 1}/$totalQuestions", style: const TextStyle(fontSize: 16)),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 3,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(question.content, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Text("Points : ${phase.pointsPerQuestion}", style: const TextStyle(color: Colors.grey)),
+                  const SizedBox(height: 16),
+                  ...questionOptions.map((option) => buildOptionTile(option, isSingleAnswer)),
+                  const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton.icon(
+                      icon: const Icon(Icons.check),
+                      label: const Text("Valider"),
+                      style: ElevatedButton.styleFrom(backgroundColor: accentColor, foregroundColor: Colors.white),
+                      onPressed: selectedOptionIds.isEmpty ? null : () => _validateAnswer(question, phase),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

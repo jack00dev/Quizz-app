@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizz_app/providers/stat.provider.dart';
 
-
 class StatPage extends StatefulWidget {
   final String userId;
   const StatPage({super.key, required this.userId});
@@ -13,7 +12,6 @@ class StatPage extends StatefulWidget {
 
 class _StatPageState extends State<StatPage> {
   final Color accentColor = const Color(0xFF6C63FF);
-  final Color secondaryColor = const Color(0xFF05BFDB);
 
   @override
   void initState() {
@@ -42,20 +40,26 @@ class _StatPageState extends State<StatPage> {
             return ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                Text("📊 Statistiques utilisateur", style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                )),
+                Text(
+                  "📊 Statistiques utilisateur",
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
                 const SizedBox(height: 16),
 
                 _infoCard("Score total obtenu", "$totalScore / $totalQuestions", Icons.emoji_events),
                 _infoCard("Nombre total de phases", "${phases.length}", Icons.layers),
 
                 const SizedBox(height: 24),
-                Text("🧮 Points cumulés par phase", style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                )),
+                Text(
+                  "🧮 Points cumulés par phase",
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
                 const SizedBox(height: 12),
 
                 ...phases.map((phase) {
@@ -91,7 +95,7 @@ class _StatPageState extends State<StatPage> {
                         ),
                         const SizedBox(height: 12),
                         ...phaseThemes.map((theme) {
-                          final themeScore = provider.getMaxScoreForTheme(theme.id);
+                          final themeScore = provider.getMaxScoreForTheme(theme.id ?? '');
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
@@ -115,7 +119,7 @@ class _StatPageState extends State<StatPage> {
                       ],
                     ),
                   );
-                }),
+                }).toList(),
               ],
             );
           },
@@ -138,7 +142,10 @@ class _StatPageState extends State<StatPage> {
           const SizedBox(width: 12),
           Text(label, style: const TextStyle(color: Colors.white, fontSize: 16)),
           const Spacer(),
-          Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          ),
         ],
       ),
     );

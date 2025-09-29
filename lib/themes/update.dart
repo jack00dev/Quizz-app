@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quizz_app/models/theme.dart';
-import 'package:quizz_app/pages/home/question.dart';
+import 'package:quizz_app/pages/home/theme.dart';
 import 'package:quizz_app/providers/theme.provider.dart';
 
 class UpdateThemeScreen extends StatefulWidget {
-  final ThemeModel? theme;
+  final ThemeModel? phase;
 
-  const UpdateThemeScreen({super.key, required this.theme});
+  UpdateThemeScreen({required this.phase});
 
   @override
   State<UpdateThemeScreen> createState() => _UpdateThemeScreenState();
@@ -15,18 +15,13 @@ class UpdateThemeScreen extends StatefulWidget {
 
 class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
   bool _isLoading = false;
+
   late TextEditingController titleController;
 
   @override
   void initState() {
     super.initState();
-    titleController = TextEditingController(text: widget.theme?.title ?? '');
-  }
-
-  @override
-  void dispose() {
-    titleController.dispose();
-    super.dispose();
+    titleController = TextEditingController(text: widget.phase?.title ?? '');
   }
 
   @override
@@ -35,14 +30,16 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text("Modifier : ${widget.theme?.title ?? 'Thème'}"),
+        title: Text("Modifier : ${widget.phase?.title ?? 'Thème'}"),
         backgroundColor: Colors.indigo,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Card(
           elevation: 4,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -57,7 +54,13 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                _buildTextField(titleController, "Titre", "Entrez le titre ici", Icons.title),
+                _buildTextField(
+                  titleController,
+                  "Titre",
+                  "Entrez le titre ici",
+                  Icons.title,
+                ),
+                
                 const SizedBox(height: 30),
                 SizedBox(
                   width: double.infinity,
@@ -68,7 +71,9 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           )
                         : const Icon(Icons.save),
@@ -79,41 +84,38 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.indigo,
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                    onPressed: _isLoading
-                        ? null
-                        : () async {
-                            if (titleController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Le titre ne peut pas être vide")),
-                              );
-                              return;
-                            }
+                    onPressed: () async {
+                      if (!_isLoading &&
+                          titleController.text.isNotEmpty ) {
+                        setState(() => _isLoading = true);
 
-                            setState(() => _isLoading = true);
+                        try {
+                          final updatedTheme = ThemeModel(
+                            id: widget.phase!.id,
+                            title: titleController.text, phaseId: '',
+                          );
 
-                            try {
-                              final updatedTheme = ThemeModel(
-                                id: widget.theme!.id,
-                                title: titleController.text.trim(),
-                                phaseId: widget.theme?.phaseId ?? '',
-                              );
+                          await themeProvider.updateTheme(updatedTheme);
 
-                              await themeProvider.updateTheme(updatedTheme);
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Thème mis à jour avec succès")),
-                              );
-                              Navigator.pop(context);
-                            } catch (e) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Erreur : $e")),
-                              );
-                            } finally {
-                              setState(() => _isLoading = false);
-                            }
-                          },
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Thème mise à jour avec succès"),
+                            ),
+                          );
+                          Navigator.pop(context);
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text("Erreur : $e")),
+                          );
+                        } finally {
+                          setState(() => _isLoading = false);
+                        }
+                      }
+                    },
                   ),
                 ),
               ],
@@ -121,20 +123,21 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
           ),
         ),
       ),
+
       floatingActionButton: FloatingActionButton(
         child: const Icon(Icons.add),
         onPressed: () {
-          if (widget.theme?.id != null) {
+          if (widget.phase?.id != null) {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => QuestionPage(themeId: widget.theme!.id!),
+                builder: (context) => ThemePage(phaseId: widget.phase!.id),
               ),
             );
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Thème non défini")),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text("Phase non définie")));
           }
         },
       ),
@@ -154,7 +157,7 @@ class _UpdateThemeScreenState extends State<UpdateThemeScreen> {
         labelText: label,
         hintText: hint,
         prefixIcon: Icon(icon),
-        border: const OutlineInputBorder(),
+        border: OutlineInputBorder(),
       ),
       keyboardType: isNumber ? TextInputType.number : TextInputType.text,
     );

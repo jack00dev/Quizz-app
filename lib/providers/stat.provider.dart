@@ -31,6 +31,9 @@ class StatProvider with ChangeNotifier {
       _phases = rawPhases.map((e) => PhaseModel.fromJson(e)).toList();
       _themes = rawThemes.map((e) => ThemeModel.fromJson(e)).toList();
       _answers = rawAnswers.map((e) => AnswerModel.fromJson(e)).toList();
+
+      // ⚡ Calculer automatiquement les scores par phase et thème
+      _computeScores();
     } catch (e) {
       debugPrint("❌ Erreur fetchUserStats: $e");
     }
@@ -51,6 +54,23 @@ class StatProvider with ChangeNotifier {
   Set<String> get visitedThemeIds => _answers.map((a) => a.themeId).toSet();
   int get visitedPhasesCount => visitedPhaseIds.length;
   int get visitedThemesCount => visitedThemeIds.length;
+
+  /// 🏗 Map interne pour stocker les scores calculés
+  final Map<String, Map<String, int>> _phaseThemeScores = {};
+
+  /// ⚡ Calculer les scores par phase et thème à partir des réponses
+  void _computeScores() {
+    _phaseThemeScores.clear();
+
+    for (var answer in _answers) {
+      final phaseId = answer.phaseId;
+      final themeId = answer.themeId;
+      final score = answer.score;
+
+      _phaseThemeScores.putIfAbsent(phaseId, () => {});
+      _phaseThemeScores[phaseId]!.update(themeId, (value) => value + score, ifAbsent: () => score);
+    }
+  }
 
   /// 📈 Progression par phase
   Map<String, double> getPhaseProgress(String phaseId) {
@@ -76,20 +96,9 @@ class StatProvider with ChangeNotifier {
     };
   }
 
-  /// 🧮 Regroupement des scores par phase et par thème
+  /// 🧮 Regroupement des scores par phase et thème
   Map<String, Map<String, int>> getScoresByPhase() {
-    final Map<String, Map<String, int>> result = {};
-
-    for (var answer in _answers) {
-      final phaseId = answer.phaseId;
-      final themeId = answer.themeId;
-      final score = answer.score;
-
-      result.putIfAbsent(phaseId, () => {});
-      result[phaseId]!.update(themeId, (value) => value + score, ifAbsent: () => score);
-    }
-
-    return result;
+    return _phaseThemeScores;
   }
 
   /// 🏆 Score maximum pour un thème
@@ -102,5 +111,20 @@ class StatProvider with ChangeNotifier {
   int getMaxTotalForTheme(String themeId) {
     final totals = _answers.where((a) => a.themeId == themeId).map((a) => a.total);
     return totals.isEmpty ? 0 : totals.reduce((a, b) => a > b ? a : b);
+  }
+
+  /// ✅ Ajouter une nouvelle réponse (incrémenter automatiquement)
+  void addAnswer(AnswerModel answer) {
+    _answers.add(answer);
+
+    // Mettre à jour les scores par phase et thème
+    final phaseId = answer.phaseId;
+    final themeId = answer.themeId;
+    final score = answer.score;
+
+    _phaseThemeScores.putIfAbsent(phaseId, () => {});
+    _phaseThemeScores[phaseId]!.update(themeId, (value) => value + score, ifAbsent: () => score);
+
+    notifyListeners();
   }
 }

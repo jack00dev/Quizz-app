@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quizz_app/pages/home/question.dart';
 import 'package:quizz_app/pages/quizz/question.dart';
 import 'package:quizz_app/providers/theme.provider.dart';
 import 'package:quizz_app/themes/create.dart';
@@ -104,7 +105,7 @@ class _ThemePageState extends State<ThemePage> {
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (_) => UserQuestionPage(
+                                            builder: (_) => QuestionPage(
                                                 themeId: theme.id),
                                           ),
                                         );
