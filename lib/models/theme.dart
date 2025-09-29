@@ -3,12 +3,16 @@ class ThemeModel {
   final String phaseId;
   final String title;
   final String difficulty;
+  bool isLocked;       // nouveau champ
+  int? userScore;      // score obtenu par l'utilisateur
 
   ThemeModel({
     required this.id,
     required this.phaseId,
     required this.title,
     this.difficulty = 'facile',
+    this.isLocked = false,
+    this.userScore,
   });
 
   factory ThemeModel.fromJson(Map<String, dynamic> json) {
@@ -17,6 +21,8 @@ class ThemeModel {
       phaseId: json['phase_id']?.toString() ?? '',
       title: json['title'] ?? '',
       difficulty: json['difficulty'] ?? 'facile',
+      isLocked: json['is_locked'] ?? false,
+      userScore: json['user_score'],
     );
   }
 
@@ -26,6 +32,8 @@ class ThemeModel {
       'phase_id': phaseId,
       'title': title,
       'difficulty': difficulty,
+      'is_locked': isLocked,
+      'user_score': userScore,
     };
   }
 }

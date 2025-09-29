@@ -5,7 +5,9 @@ import 'package:quizz_app/providers/question.provider.dart';
 
 class UserThemePage extends StatefulWidget {
   final String? phaseId;
-  const UserThemePage({super.key, this.phaseId});
+  final String userId;
+
+  const UserThemePage({super.key, this.phaseId, required this.userId});
 
   @override
   State<UserThemePage> createState() => _UserThemePageState();
@@ -20,12 +22,6 @@ class _UserThemePageState extends State<UserThemePage>
   @override
   void initState() {
     super.initState();
-    final provider = Provider.of<QuestionProvider>(context, listen: false);
-    provider.fetchPhases();
-    provider.fetchThemes();
-    provider.fetchQuestions();
-    provider.fetchUserAnswers(userId: ''); // ← à adapter
-
     selectedPhaseId = widget.phaseId;
 
     _controller = AnimationController(
@@ -37,6 +33,12 @@ class _UserThemePageState extends State<UserThemePage>
       curve: Curves.easeInOut,
     );
     _controller.forward();
+
+    // Charger les données utilisateur
+    Future.microtask(() {
+      final provider = Provider.of<QuestionProvider>(context, listen: false);
+      provider.fetchAll(userId: widget.userId);
+    });
   }
 
   @override
@@ -65,7 +67,7 @@ class _UserThemePageState extends State<UserThemePage>
             final questions = provider.questions;
             final answers = provider.userAnswers;
 
-            if (phases.isEmpty || selectedPhaseId == null) {
+            if (phases.isEmpty || selectedPhaseId == null || provider.isLoading) {
               return const Center(
                 child: CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(accentColor),
@@ -78,9 +80,8 @@ class _UserThemePageState extends State<UserThemePage>
               orElse: () => phases.first,
             );
 
-            final filteredThemes = themes
-                .where((t) => t.phaseId == selectedPhase.id)
-                .toList();
+            final filteredThemes =
+                themes.where((t) => t.phaseId == selectedPhase.id).toList();
 
             return Padding(
               padding: const EdgeInsets.all(16),
@@ -100,15 +101,24 @@ class _UserThemePageState extends State<UserThemePage>
                       itemCount: filteredThemes.length,
                       itemBuilder: (context, index) {
                         final theme = filteredThemes[index];
+
+                        // Questions de ce thème
                         final themeQuestions = questions
                             .where((q) => q.themeId == theme.id)
                             .toList();
+
+                        // Réponses de l’utilisateur pour ce thème
+                        final answeredQuestions = answers
+                            .where((a) => a.themeId == theme.id)
+                            .toList();
+
+                        // Déterminer si le thème est terminé (lock)
+                        final isLocked = themeQuestions.isNotEmpty &&
+                            answeredQuestions.length >= themeQuestions.length;
+
                         final questionCount = themeQuestions.length;
                         final totalPoints =
                             questionCount * selectedPhase.pointsPerQuestion;
-
-                        final isCompleted = theme.id != null &&
-                            answers.any((a) => a.themeId == theme.id);
 
                         return Card(
                           elevation: 3,
@@ -122,14 +132,14 @@ class _UserThemePageState extends State<UserThemePage>
                               vertical: 12,
                             ),
                             leading: CircleAvatar(
-                              backgroundColor: isCompleted
-                                  ? Colors.green.withOpacity(0.2)
+                              backgroundColor: isLocked
+                                  ? Colors.redAccent.withOpacity(0.2)
                                   : accentColor.withOpacity(0.1),
                               child: Icon(
-                                isCompleted
-                                    ? Icons.check_circle
+                                isLocked
+                                    ? Icons.lock
                                     : Icons.category_outlined,
-                                color: isCompleted ? Colors.green : accentColor,
+                                color: isLocked ? Colors.redAccent : accentColor,
                               ),
                             ),
                             title: Text(
@@ -142,22 +152,34 @@ class _UserThemePageState extends State<UserThemePage>
                               "Questions : $questionCount • Points : $totalPoints",
                             ),
                             trailing: Icon(
-                              isCompleted
-                                  ? Icons.check
-                                  : Icons.arrow_forward_ios,
-                              color: isCompleted ? Colors.green : Colors.grey,
+                              isLocked ? Icons.lock : Icons.arrow_forward_ios,
+                              color: isLocked ? Colors.redAccent : Colors.grey,
                               size: 18,
                             ),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UserQuestionPage(
-                                    themeId: theme.id ?? '',
-                                  ),
-                                ),
-                              ).then((_) => setState(() {}));
-                            },
+                            onTap: isLocked
+                                ? () {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content:
+                                            Text("Ce quiz est déjà terminé."),
+                                      ),
+                                    );
+                                  }
+                                : () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => UserQuestionPage(
+                                          themeId: theme.id,
+                                        ),
+                                      ),
+                                    ).then((_) async {
+                                      // Recharger les données après retour
+                                      await provider
+                                          .fetchAll(userId: widget.userId);
+                                      if (mounted) setState(() {});
+                                    });
+                                  },
                           ),
                         );
                       },

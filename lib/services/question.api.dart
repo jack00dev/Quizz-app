@@ -4,6 +4,7 @@ import 'package:quizz_app/models/question.dart';
 class QuestionApiService {
   final Dio _dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:8000/api'));
 
+
   Future<List<QuestionModel>> getQuestions() async {
     try {
       final response = await _dio.get('/questions');
@@ -16,6 +17,8 @@ class QuestionApiService {
     }
   }
 
+  
+
   Future<void> addQuestion(QuestionModel question) async {
     try {
       await _dio.post('/questions', data: question.toJson());
@@ -26,7 +29,10 @@ class QuestionApiService {
 
   Future<void> updateQuestion(QuestionModel question) async {
     try {
-      final response = await _dio.put('/questions/${question.id}', data: question.toJson());
+      final response = await _dio.put(
+        '/questions/${question.id}',
+        data: question.toJson(),
+      );
 
       print("Question modifier : ${response.data}");
       // if (response.statusCode == 200) {
@@ -40,7 +46,10 @@ class QuestionApiService {
 
   Future<void> deleteQuestion(QuestionModel question) async {
     try {
-      final response = await _dio.delete('/questions/${question.id}', data: question.toJson());
+      final response = await _dio.delete(
+        '/questions/${question.id}',
+        data: question.toJson(),
+      );
 
       print("Question modifier : ${response.data}");
     } catch (e) {

@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 
 class StatApiService {
   final Dio _dio = Dio(BaseOptions(
-    baseUrl: 'http://127.0.0.1:8000/api', // Remplace par ton IP locale
+    baseUrl: 'http://127.0.0.1:8000/api', // Remplace par ton IP locale si besoin
     headers: {'Content-Type': 'application/json'},
   ));
 
@@ -10,7 +10,7 @@ class StatApiService {
   Future<Map<String, dynamic>?> getUserTotal(String userId) async {
     try {
       final response = await _dio.get('/users/$userId/stats/total');
-      if (response.statusCode == 200 && response.data is Map) {
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         return response.data;
       }
     } catch (e) {
@@ -36,7 +36,7 @@ class StatApiService {
   Future<Map<String, dynamic>?> getUserPhase(String userId, String phaseId) async {
     try {
       final response = await _dio.get('/users/$userId/stats/phases/$phaseId');
-      if (response.statusCode == 200 && response.data is Map) {
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         return response.data;
       }
     } catch (e) {
@@ -58,9 +58,42 @@ class StatApiService {
     return [];
   }
 
-  Future getPhases() async {}
+  // GET /phases
+  Future<List<Map<String, dynamic>>> getPhases() async {
+    try {
+      final response = await _dio.get('/phases');
+      if (response.statusCode == 200 && response.data is List) {
+        return List<Map<String, dynamic>>.from(response.data);
+      }
+    } catch (e) {
+      print("❌ Erreur getPhases: $e");
+    }
+    return [];
+  }
 
-  Future getUserAnswers(String userId) async {}
+  // GET /themes
+  Future<List<Map<String, dynamic>>> getThemes() async {
+    try {
+      final response = await _dio.get('/themes');
+      if (response.statusCode == 200 && response.data is List) {
+        return List<Map<String, dynamic>>.from(response.data);
+      }
+    } catch (e) {
+      print("❌ Erreur getThemes: $e");
+    }
+    return [];
+  }
 
-  Future getThemes() async {}
+  // GET /users/{userId}/answers
+  Future<List<Map<String, dynamic>>> getUserAnswers(String userId) async {
+    try {
+      final response = await _dio.get('/users/$userId/answers');
+      if (response.statusCode == 200 && response.data is List) {
+        return List<Map<String, dynamic>>.from(response.data);
+      }
+    } catch (e) {
+      print("❌ Erreur getUserAnswers: $e");
+    }
+    return [];
+  }
 }

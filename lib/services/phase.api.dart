@@ -11,14 +11,29 @@ class PhaseApiService {
 
   /// Récupère toutes les phases
   Future<List<PhaseModel>> getPhases() async {
-    try {
-      final response = await _dio.get('/phases');
-      print(response);
-      return (response.data as List)
-          .map((phase) => PhaseModel.fromJson(phase))
-          .toList();
-    } catch (e) {
-      return [];
+    final response = await _dio.get("/phases");
+
+    if (response.statusCode == 200) {
+      final data = response.data;
+
+      // Si l'API renvoie directement une liste
+      if (data is List) {
+        return data
+            .map((e) => PhaseModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      // Si l'API renvoie un objet avec une clé "data"
+      if (data is Map<String, dynamic> && data.containsKey("data")) {
+        final List<dynamic> list = data["data"];
+        return list
+            .map((e) => PhaseModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+
+      throw Exception("Format de réponse inattendu: $data");
+    } else {
+      throw Exception("Erreur API: ${response.statusCode}");
     }
   }
 
@@ -34,7 +49,10 @@ class PhaseApiService {
   /// Met à jour une phase existante
   Future<void> updatePhase(PhaseModel phase) async {
     try {
-      final response = await _dio.put('/phases/${phase.id}', data: phase.toJson());
+      final response = await _dio.put(
+        '/phases/${phase.id}',
+        data: phase.toJson(),
+      );
 
       print("Phase modifier : ${response.data}");
       // if (response.statusCode == 200) {
@@ -49,7 +67,10 @@ class PhaseApiService {
   /// Supprime une phase
   Future<void> deletePhase(PhaseModel phase) async {
     try {
-      final response = await _dio.delete('/phases/${phase.id}', data: phase.toJson());
+      final response = await _dio.delete(
+        '/phases/${phase.id}',
+        data: phase.toJson(),
+      );
 
       print("Phase modifier : ${response.data}");
     } catch (e) {

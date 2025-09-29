@@ -119,7 +119,7 @@ class _UserPhasePageState extends State<UserPhasePage> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => UserThemePage(phaseId: phaseId),
+                                builder: (_) => UserThemePage(phaseId: phaseId, userId: '',),
                               ),
                             );
                           },

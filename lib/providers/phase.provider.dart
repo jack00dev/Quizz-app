@@ -22,6 +22,7 @@ class PhaseProvider with ChangeNotifier {
 
     try {
       final result = await _apiService.getPhases();
+
       _phases
         ..clear()
         ..addAll(result);
@@ -66,15 +67,16 @@ class PhaseProvider with ChangeNotifier {
 
   /// Obtenir une phase par son ID
   PhaseModel? getPhaseById(String id) {
-    return _phases.firstWhere(
-      (p) => p.id == id,
-      orElse: () => PhaseModel(
+    try {
+      return _phases.firstWhere((p) => p.id == id);
+    } catch (_) {
+      return PhaseModel(
         id: id,
         title: 'Phase inconnue',
         description: '',
         pointsPerQuestion: 0,
         niveau: '',
-      ),
-    );
+      );
+    }
   }
 }

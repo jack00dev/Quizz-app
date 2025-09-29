@@ -7,7 +7,7 @@ class AnswerModel {
   final String phaseId;
   final int score;
   final int total;
-  final DateTime? timestamp;
+  final DateTime? createdAt;
 
   AnswerModel({
     required this.id,
@@ -18,7 +18,7 @@ class AnswerModel {
     required this.phaseId,
     required this.score,
     required this.total,
-    this.timestamp,
+    this.createdAt,
   });
 
   factory AnswerModel.fromJson(Map<String, dynamic> json) {
@@ -31,8 +31,8 @@ class AnswerModel {
       phaseId: json['phase_id']?.toString() ?? '',
       score: _parseInt(json['score']),
       total: _parseInt(json['total']),
-      timestamp: json['timestamp'] != null
-          ? DateTime.tryParse(json['timestamp'].toString())
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
           : null,
     );
   }
@@ -54,7 +54,7 @@ class AnswerModel {
       'phase_id': phaseId,
       'score': score,
       'total': total,
-      'timestamp': timestamp?.toIso8601String(),
+      // On peut laisser Laravel gérer created_at
     };
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:quizz_app/models/option.dart';
 import 'package:quizz_app/models/phase.dart';
@@ -36,47 +35,42 @@ class UserAnswerHistoryPage extends StatelessWidget {
             return const Center(child: Text("Aucune réponse enregistrée."));
           }
 
-          // Regrouper les réponses par session unique (thème + timestamp précis)
-          final Map<String, List<Map<String, dynamic>>> sessions = {};
+          // Regrouper les réponses par thème
+          final Map<String, List<Map<String, dynamic>>> answersByTheme = {};
           for (var answer in answers) {
             final question = questions.firstWhere(
               (q) => q.id == answer.questionId,
-              orElse: () => QuestionModel(content: '', themeId: '', points: 0, options: [], correctAnswers: []),
+              orElse: () => QuestionModel(
+                  content: '', themeId: '', points: 0, options: [], correctAnswers: []),
             );
             final theme = themes.firstWhere(
               (t) => t.id == question.themeId,
               orElse: () => ThemeModel(title: 'Thème inconnu', phaseId: '', id: ''),
             );
-            final timestamp = answer.timestamp ?? DateTime.now();
-            final sessionKey = '${theme.title}_${DateFormat("yyyyMMdd_HHmmss").format(timestamp)}';
 
             final fallbackQuestionId = question.id ?? '';
             final option = options.firstWhere(
               (o) => o.id == answer.optionId,
-              orElse: () => OptionModel(text: 'Option inconnue', isCorrect: false, questionId: fallbackQuestionId),
+              orElse: () =>
+                  OptionModel(text: 'Option inconnue', isCorrect: false, questionId: fallbackQuestionId),
             );
 
-            sessions.putIfAbsent(sessionKey, () => []).add({
+            answersByTheme.putIfAbsent(theme.id, () => []).add({
               'question': question,
               'option': option,
-              'timestamp': timestamp,
-              'theme': theme,
             });
           }
-
-          // Trier les sessions par date décroissante
-          final sortedSessions = sessions.entries.toList()
-            ..sort((a, b) => b.value.first['timestamp'].compareTo(a.value.first['timestamp']));
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text("🧠 Historique des tentatives", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const Text("🧠 Historique des tentatives",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
-              ...sortedSessions.map((entry) {
-                final sessionDate = entry.value.first['timestamp'] as DateTime;
-                final formattedDate = DateFormat.yMMMd().add_Hm().format(sessionDate);
-                final theme = entry.value.first['theme'] as ThemeModel;
+              ...answersByTheme.entries.map((entry) {
+                final themeId = entry.key;
+                final themeAnswers = entry.value;
+                final theme = themes.firstWhere((t) => t.id == themeId);
                 final phase = phases.firstWhere(
                   (p) => p.id == theme.phaseId,
                   orElse: () => PhaseModel(title: 'Phase inconnue', pointsPerQuestion: 1, niveau: 'débutant'),
@@ -87,7 +81,7 @@ class UserAnswerHistoryPage extends StatelessWidget {
 
                 // Regrouper les réponses par question
                 final Map<String, List<Map<String, dynamic>>> groupedByQuestion = {};
-                for (var item in entry.value) {
+                for (var item in themeAnswers) {
                   final question = item['question'] as QuestionModel;
                   final questionId = question.id ?? '';
                   groupedByQuestion.putIfAbsent(questionId, () => []).add(item);
@@ -123,9 +117,7 @@ class UserAnswerHistoryPage extends StatelessWidget {
                     children: [
                       Text("❓ ${question.content}", style: const TextStyle(fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      ...responses.map((item) {
-                        final option = item['option'] as OptionModel;
-                        final timestamp = item['timestamp'] as DateTime;
+                      ...selectedOptions.map((option) {
                         final isCorrect = correctOptionIds.contains(option.id);
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -135,9 +127,6 @@ class UserAnswerHistoryPage extends StatelessWidget {
                                   color: isCorrect ? Colors.green : Colors.red),
                               const SizedBox(width: 8),
                               Expanded(child: Text(option.text)),
-                              const SizedBox(width: 8),
-                              Text(DateFormat.Hm().format(timestamp),
-                                  style: const TextStyle(color: Colors.grey)),
                             ],
                           ),
                         );
@@ -161,8 +150,7 @@ class UserAnswerHistoryPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("📅 $formattedDate", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text("Thème : ${theme.title}", style: const TextStyle(fontSize: 16)),
+                        Text("Thème : ${theme.title}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         Text("Score : $score / $maxScore ($percentage%)", style: const TextStyle(fontSize: 16)),
                         const SizedBox(height: 12),
                         ...questionCards,

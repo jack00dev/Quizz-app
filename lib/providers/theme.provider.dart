@@ -25,30 +25,63 @@ class ThemeProvider with ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
-  /// Récupérer toutes les données nécessaires
+  /// -------------------------------
+  /// FETCH
+  /// -------------------------------
   Future<void> fetchAll(String userId) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final rawThemes = await _themeApi.getThemes();
-      final rawPhases = await _phaseApi.getPhases();
-      final rawAnswers = await _answerApi.getUserAnswers(userId);
+      // Récupération des thèmes et phases en parallèle
+      final results = await Future.wait([
+        _themeApi.getThemes(),
+        _phaseApi.getPhases(),
+      ]);
 
-      _themes = rawThemes.map((e) => ThemeModel.fromJson(e as Map<String, dynamic>)).toList();
-      _phases = rawPhases.map((e) => PhaseModel.fromJson(e as Map<String, dynamic>)).toList();
-      _answers = rawAnswers.map((e) => AnswerModel.fromJson(e as Map<String, dynamic>)).toList();
+      _themes = results[0] as List<ThemeModel>;
+      _phases = results[1] as List<PhaseModel>;
+
+      // Récupération des réponses de l'utilisateur par thème et phase en parallèle
+      final answerFutures = _themes.map(
+        (theme) => _answerApi.getUserAnswers(
+          userId,
+          themeId: theme.id,
+          phaseId: theme.phaseId,
+        ),
+      ).toList();
+
+      final answersLists = await Future.wait(answerFutures);
+      _answers = answersLists.expand((list) => list).toList();
     } catch (e) {
       _errorMessage = "Erreur lors du chargement des données : $e";
-      debugPrint("❌ $errorMessage");
+      debugPrint("❌ $_errorMessage");
     }
 
     _isLoading = false;
     notifyListeners();
   }
 
-  /// Ajouter un thème
+  Future<void> fetchThemes() async => _fetchData(_themeApi.getThemes, _themes);
+  Future<void> fetchPhases() async => _fetchData(_phaseApi.getPhases, _phases);
+
+  Future<void> _fetchData<T>(
+      Future<List<T>> Function() fetchFunc, List<T> targetList) async {
+    try {
+      final result = await fetchFunc();
+      targetList
+        ..clear()
+        ..addAll(result);
+      notifyListeners();
+    } catch (e) {
+      debugPrint("❌ Erreur fetchData: $e");
+    }
+  }
+
+  /// -------------------------------
+  /// CRUD THEMES
+  /// -------------------------------
   Future<void> addTheme(ThemeModel theme) async {
     try {
       await _themeApi.addTheme(theme);
@@ -58,69 +91,81 @@ class ThemeProvider with ChangeNotifier {
     }
   }
 
-  /// Mettre à jour un thème
   Future<void> updateTheme(ThemeModel theme) async {
     try {
       await _themeApi.updateTheme(theme);
-      await fetchThemes();
+      final index = _themes.indexWhere((t) => t.id == theme.id);
+      if (index != -1) _themes[index] = theme;
+      notifyListeners();
     } catch (e) {
       debugPrint("❌ Erreur updateTheme: $e");
     }
   }
 
-  /// Supprimer un thème
-  Future<void> deleteTheme(ThemeModel theme) async {
+  Future<void> deleteTheme(String themeId) async {
     try {
-      await _themeApi.deleteTheme(theme);
-      await fetchThemes();
+      await _themeApi.deleteTheme(themeId as ThemeModel);
+      _themes.removeWhere((t) => t.id == themeId);
+      notifyListeners();
     } catch (e) {
       debugPrint("❌ Erreur deleteTheme: $e");
     }
   }
 
-  /// Récupérer uniquement les thèmes
-  Future<void> fetchThemes() async {
+  /// -------------------------------
+  /// LOCK THEME & SCORE
+  /// -------------------------------
+  Future<void> lockTheme(String themeId, int score) async {
     try {
-      final rawThemes = await _themeApi.getThemes();
-      _themes = rawThemes.map((e) => ThemeModel.fromJson(e as Map<String, dynamic>)).toList();
+      final index = _themes.indexWhere((t) => t.id == themeId);
+      if (index == -1) return;
+
+      final theme = _themes[index];
+      theme.isLocked = true;
+      theme.userScore = score;
+
+      await _themeApi.updateTheme(theme);
+      _themes[index] = theme; // assure la mise à jour locale
       notifyListeners();
+
+      debugPrint("🔒 Thème ${theme.title} verrouillé, score: $score");
     } catch (e) {
-      debugPrint("❌ Erreur fetchThemes: $e");
+      debugPrint("❌ Erreur lockTheme: $e");
     }
   }
 
-  /// Récupérer uniquement les phases
-  Future<void> fetchPhases() async {
-    try {
-      final rawPhases = await _phaseApi.getPhases();
-      _phases = rawPhases.map((e) => PhaseModel.fromJson(e as Map<String, dynamic>)).toList();
-      notifyListeners();
-    } catch (e) {
-      debugPrint("❌ Erreur fetchPhases: $e");
+  /// -------------------------------
+  /// UTILITIES
+  /// -------------------------------
+  bool isThemeCompleted(String themeId) =>
+      _answers.any((a) => a.themeId == themeId);
+
+  bool isPhaseCompleted(String phaseId) =>
+      _answers.any((a) => a.phaseId == phaseId);
+
+  bool isThemeLocked(String themeId) {
+    final theme = _themes.firstWhere(
+      (t) => t.id == themeId,
+      orElse: () => ThemeModel(id: '', phaseId: '', title: ''),
+    );
+    return theme.isLocked;
+  }
+
+  int getThemeScore(String themeId) {
+    final theme = _themes.firstWhere(
+      (t) => t.id == themeId,
+      orElse: () => ThemeModel(id: '', phaseId: '', title: ''),
+    );
+    return theme.userScore ?? 0;
+  }
+
+  /// -------------------------------
+  /// DEBUG
+  /// -------------------------------
+  void debugThemes() {
+    for (var t in _themes) {
+      debugPrint(
+          "Theme ${t.id} - ${t.title} | locked=${t.isLocked} | score=${t.userScore}");
     }
-  }
-
-  /// Vérifie si un thème est complété
-  bool isThemeCompleted(String themeId) {
-    if (themeId.isEmpty || _answers.isEmpty) return false;
-    return _answers.any((a) => a.themeId == themeId);
-  }
-
-  /// Vérifie si une phase est complétée
-  bool isPhaseCompleted(String phaseId) {
-    if (phaseId.isEmpty || _answers.isEmpty) return false;
-    return _answers.any((a) => a.phaseId == phaseId);
-  }
-
-  /// Score max pour un thème
-  int getMaxScore(String themeId) {
-    final filtered = _answers.where((a) => a.themeId == themeId);
-    return filtered.isEmpty ? 0 : filtered.map((a) => a.score).reduce((a, b) => a > b ? a : b);
-  }
-
-  /// Total max pour un thème
-  int getMaxTotal(String themeId) {
-    final filtered = _answers.where((a) => a.themeId == themeId);
-    return filtered.isEmpty ? 0 : filtered.map((a) => a.total).reduce((a, b) => a > b ? a : b);
   }
 }

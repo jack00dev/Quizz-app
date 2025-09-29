@@ -163,7 +163,6 @@ class AnswerProvider with ChangeNotifier {
         phaseId: answer.phaseId,
         score: answer.score,
         total: answer.total,
-        timestamp: DateTime.now(),
       );
 
       final saved = await _answerApi.addAnswer(timestampedAnswer);

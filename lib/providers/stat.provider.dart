@@ -11,14 +11,14 @@ class StatProvider with ChangeNotifier {
   List<ThemeModel> _themes = [];
   List<AnswerModel> _answers = [];
 
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+
   List<PhaseModel> get phases => _phases;
   List<ThemeModel> get themes => _themes;
   List<AnswerModel> get answers => _answers;
 
-  bool _isLoading = false;
-  bool get isLoading => _isLoading;
-
-  /// Charge toutes les statistiques pour un utilisateur donné
+  /// 🔄 Chargement des données utilisateur
   Future<void> fetchUserStats(String userId) async {
     _isLoading = true;
     notifyListeners();
@@ -39,21 +39,20 @@ class StatProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Score global
+  /// 📊 Statistiques globales
+  int get totalPhases => _phases.length;
+  int get totalThemes => _themes.length;
   int get totalScore => _answers.fold(0, (sum, a) => sum + a.score);
   int get totalQuestions => _answers.fold(0, (sum, a) => sum + a.total);
-  double get successRate {
-    final total = totalQuestions;
-    return total == 0 ? 0.0 : totalScore / total;
-  }
+  double get successRate => totalQuestions == 0 ? 0.0 : totalScore / totalQuestions;
 
-  /// Phases visitées
+  /// ✅ Phases et thèmes visités
   Set<String> get visitedPhaseIds => _answers.map((a) => a.phaseId).toSet();
-
-  /// Thèmes visités
   Set<String> get visitedThemeIds => _answers.map((a) => a.themeId).toSet();
+  int get visitedPhasesCount => visitedPhaseIds.length;
+  int get visitedThemesCount => visitedThemeIds.length;
 
-  /// Statistiques par phase
+  /// 📈 Progression par phase
   Map<String, double> getPhaseProgress(String phaseId) {
     final filtered = _answers.where((a) => a.phaseId == phaseId);
     final total = filtered.fold(0, (sum, a) => sum + a.total);
@@ -65,7 +64,7 @@ class StatProvider with ChangeNotifier {
     };
   }
 
-  /// Statistiques par thème
+  /// 📈 Progression par thème
   Map<String, double> getThemeProgress(String themeId) {
     final filtered = _answers.where((a) => a.themeId == themeId);
     final total = filtered.fold(0, (sum, a) => sum + a.total);
@@ -77,17 +76,31 @@ class StatProvider with ChangeNotifier {
     };
   }
 
-  /// Score maximum pour un thème
-  int getMaxScoreForTheme(String themeId) {
-    final filtered = _answers.where((a) => a.themeId == themeId);
-    if (filtered.isEmpty) return 0;
-    return filtered.map((a) => a.score).reduce((a, b) => a > b ? a : b);
+  /// 🧮 Regroupement des scores par phase et par thème
+  Map<String, Map<String, int>> getScoresByPhase() {
+    final Map<String, Map<String, int>> result = {};
+
+    for (var answer in _answers) {
+      final phaseId = answer.phaseId;
+      final themeId = answer.themeId;
+      final score = answer.score;
+
+      result.putIfAbsent(phaseId, () => {});
+      result[phaseId]!.update(themeId, (value) => value + score, ifAbsent: () => score);
+    }
+
+    return result;
   }
 
-  /// Total maximum pour un thème
+  /// 🏆 Score maximum pour un thème
+  int getMaxScoreForTheme(String themeId) {
+    final scores = _answers.where((a) => a.themeId == themeId).map((a) => a.score);
+    return scores.isEmpty ? 0 : scores.reduce((a, b) => a > b ? a : b);
+  }
+
+  /// 🎯 Total maximum pour un thème
   int getMaxTotalForTheme(String themeId) {
-    final filtered = _answers.where((a) => a.themeId == themeId);
-    if (filtered.isEmpty) return 0;
-    return filtered.map((a) => a.total).reduce((a, b) => a > b ? a : b);
+    final totals = _answers.where((a) => a.themeId == themeId).map((a) => a.total);
+    return totals.isEmpty ? 0 : totals.reduce((a, b) => a > b ? a : b);
   }
 }
